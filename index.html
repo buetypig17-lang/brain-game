@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>모바일 두뇌 훈련 게임</title>
+  <style>
+    * { box-sizing: border-box; touch-action: manipulation; user-select: none; }
+    html, body { width: 100%; height: 100%; margin: 0; padding: 0; background: #121212; color: #ffffff; font-family: -apple-system, BlinkMacSystemFont, '맑은 고딕', sans-serif; overflow: hidden; }
+    
+    #game-container { width: 100%; height: 100%; max-width: 480px; margin: 0 auto; background: #1e1e2e; position: relative; display: flex; flex-direction: column; }
+    
+    .screen { position: absolute; width: 100%; height: 100%; background: rgba(30, 30, 46, 0.98); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 10; padding: 20px; text-align: center; }
+    .screen h1 { font-size: 24px; color: #ffcc00; margin-bottom: 10px; }
+    .screen button { font-size: 16px; padding: 12px 24px; margin: 6px 0; width: 80%; max-width: 260px; border: none; border-radius: 10px; background: #4e54c8; color: white; font-weight: bold; }
+    
+    #top-bar { display: flex; justify-content: space-between; padding: 6px 12px; background: #28283d; font-size: 15px; font-weight: bold; border-bottom: 2px solid #383852; flex-shrink: 0; height: 36px; align-items: center; }
+    #life { color: #ff5555; }
+    
+    /* 게임 판 - 입력 영역에 밀리지 않고 공간에 맞춰 축소됨 */
+    #game-board { flex: 1; position: relative; overflow: hidden; background: #181824; min-height: 150px; }
+    
+    .problem { position: absolute; font-size: 18px; font-weight: bold; padding: 4px 10px; border-radius: 8px; border: 2px solid #ffffff; box-shadow: 0 4px 8px rgba(0,0,0,0.4); white-space: nowrap; }
+    .math-problem { color: #ffd700; background: rgba(0,0,0,0.85); border-color: #ffd700; }
+    .stroop-problem { background: rgba(255,255,255,0.95); }
+
+    /* 하단 입력 영역: 화면 아래에 완전 고정 및 컴팩트화 */
+    #bottom-bar { 
+      padding: 6px; 
+      background: #28283d; 
+      display: flex; 
+      flex-direction: column; 
+      align-items: center; 
+      border-top: 2px solid #383852; 
+      flex-shrink: 0;
+    }
+    
+    /* 현재 입력창 */
+    #input-display { font-size: 15px; width: 100%; height: 28px; background: #181824; color: #ffcc00; border: 1.5px solid #6c5ce7; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-weight: bold; margin-bottom: 4px; }
+    
+    /* 3열 키패드 레이아웃 */
+    #math-keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: 100%; }
+    .key-btn { font-size: 16px; padding: 6px 0; background: #3b3b54; color: white; border: none; border-radius: 6px; font-weight: bold; text-align: center; }
+    .key-btn:active { background: #6c5ce7; }
+    .key-btn.action { background: #e74c3c; }
+    
+    /* 초록색 엔터 버튼: 한 줄 전체 차지 및 눈에 띄게 강조 */
+    .key-btn.submit { 
+      background: #2ecc71; 
+      color: #000; 
+      grid-column: span 3; 
+      font-size: 16px; 
+      padding: 8px 0; 
+      font-weight: bold; 
+      margin-top: 2px;
+      box-shadow: 0 0 10px rgba(46, 204, 113, 0.4);
+    }
+    
+    /* 스트룹 색상 버튼 */
+    #color-buttons { display: none; grid-template-columns: repeat(2, 1fr); gap: 6px; width: 100%; }
+    .color-btn { font-size: 16px; padding: 10px 0; border: none; border-radius: 6px; font-weight: bold; color: #fff; text-shadow: 1px 1px 2px #000; text-align: center; }
+    .color-btn:active { opacity: 0.8; }
+  </style>
+</head>
+<body>
+
+<div id="game-container">
+  <div id="start-screen" class="screen">
+    <h1>🧠 모바일 두뇌 훈련</h1>
+    <p style="font-size: 14px; color: #ccc; line-height: 1.4; margin-bottom: 16px;">
+      수식은 숫자를 입력 후 <b>[엔터]</b>!<br>
+      색상 문제는 <b>[글자 색상]</b>을 터치하세요.
+    </p>
+    <button onclick="startGame(0.6)">쉬움 (천천히)</button>
+    <button onclick="startGame(1.0)">보통 (추천)</button>
+    <button onclick="startGame(1.5)">빠름 (도전)</button>
+  </div>
+
+  <div id="gameover-screen" class="screen" style="display: none;">
+    <h1>게임 종료</h1>
+    <p style="font-size: 20px; margin-bottom: 16px;">최종 점수: <span id="final-score">0</span>점</p>
+    <button onclick="showStartScreen()">다시 시작하기</button>
+  </div>
+
+  <div id="top-bar">
+    <div>점수: <span id="score">0</span></div>
+    <div>목숨: <span id="life">❤️❤️❤️</span></div>
+  </div>
+  
+  <div id="game-board"></div>
+
+  <div id="bottom-bar">
+    <div id="input-display">숫자 입력 후 [엔터]</div>
+    
+    <div id="math-keypad">
+      <button class="key-btn" onclick="pressKey(1)">1</button>
+      <button class="key-btn" onclick="pressKey(2)">2</button>
+      <button class="key-btn" onclick="pressKey(3)">3</button>
+      <button class="key-btn" onclick="pressKey(4)">4</button>
+      <button class="key-btn" onclick="pressKey(5)">5</button>
+      <button class="key-btn" onclick="pressKey(6)">6</button>
+      <button class="key-btn" onclick="pressKey(7)">7</button>
+      <button class="key-btn" onclick="pressKey(8)">8</button>
+      <button class="key-btn" onclick="pressKey(9)">9</button>
+      <button class="key-btn action" onclick="clearKey()">지움</button>
+      <button class="key-btn" onclick="pressKey(0)">0</button>
+      <button class="key-btn action" onclick="clearKey()">지움</button>
+      <button class="key-btn submit" onclick="submitMathAnswer()">ENTER (확인)</button>
+    </div>
+
+    <div id="color-buttons">
+      <button class="color-btn" style="background: #e74c3c;" onclick="checkStroopAnswer('빨강')">빨강</button>
+      <button class="color-btn" style="background: #2ecc71;" onclick="checkStroopAnswer('초록')">초록</button>
+      <button class="color-btn" style="background: #3498db;" onclick="checkStroopAnswer('파랑')">파랑</button>
+      <button class="color-btn" style="background: #f1c40f; color: #000; text-shadow: none;" onclick="checkStroopAnswer('노랑')">노랑</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const gameBoard = document.getElementById('game-board');
+  const inputDisplay = document.getElementById('input-display');
+  const mathKeypad = document.getElementById('math-keypad');
+  const colorButtons = document.getElementById('color-buttons');
+  const scoreEl = document.getElementById('score');
+  const lifeEl = document.getElementById('life');
+  const startScreen = document.getElementById('start-screen');
+  const gameoverScreen = document.getElementById('gameover-screen');
+  const finalScoreEl = document.getElementById('final-score');
+
+  let score = 0;
+  let lives = 3;
+  let speed = 1;
+  let currentInput = '';
+  let activeProblems = [];
+  let createInterval, updateInterval;
+
+  const colors = [
+    { name: '빨강', code: '#e74c3c' },
+    { name: '초록', code: '#2ecc71' },
+    { name: '파랑', code: '#3498db' },
+    { name: '노랑', code: '#f1c40f' }
+  ];
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      submitMathAnswer();
+    } else if (e.key >= '0' && e.key <= '9') {
+      pressKey(e.key);
+    } else if (e.key === 'Backspace') {
+      clearKey();
+    }
+  });
+
+  function showStartScreen() {
+    gameoverScreen.style.display = 'none';
+    startScreen.style.display = 'flex';
+  }
+
+  function startGame(selectedSpeed) {
+    speed = selectedSpeed;
+    score = 0;
+    lives = 3;
+    activeProblems = [];
+    currentInput = '';
+    gameBoard.innerHTML = '';
+    
+    scoreEl.innerText = score;
+    updateInputDisplay();
+    updateLifeDisplay();
+
+    startScreen.style.display = 'none';
+    gameoverScreen.style.display = 'none';
+
+    clearInterval(createInterval);
+    clearInterval(updateInterval);
+
+    createInterval = setInterval(createProblem, 2800);
+    updateInterval = setInterval(updateGame, 30);
+  }
+
+  function updateLifeDisplay() {
+    lifeEl.innerText = '❤️'.repeat(lives);
+  }
+
+  function updateInputDisplay() {
+    inputDisplay.innerText = currentInput === '' ? '숫자 입력 후 [엔터]' : currentInput;
+  }
+
+  function checkInputMode() {
+    const hasStroop = activeProblems.some(p => p.type === 'stroop');
+    const hasMath = activeProblems.some(p => p.type === 'math');
+
+    if (hasStroop && (!hasMath || activeProblems[0].type === 'stroop')) {
+      mathKeypad.style.display = 'none';
+      inputDisplay.style.display = 'none';
+      colorButtons.style.display = 'grid';
+    } else {
+      colorButtons.style.display = 'none';
+      mathKeypad.style.display = 'grid';
+      inputDisplay.style.display = 'flex';
+    }
+  }
+
+  function pressKey(num) {
+    if (currentInput.length < 4) {
+      currentInput += num;
+      updateInputDisplay();
+    }
+  }
+
+  function clearKey() {
+    currentInput = '';
+    updateInputDisplay();
+  }
+
+  function submitMathAnswer() {
+    if (currentInput === '') return;
+    const val = parseInt(currentInput);
+    const index = activeProblems.findIndex(p => p.type === 'math' && p.answer === val);
+
+    if (index !== -1) {
+      activeProblems[index].element.remove();
+      activeProblems.splice(index, 1);
+      score += 10;
+      scoreEl.innerText = score;
+      checkInputMode();
+    }
+    clearKey();
+  }
+
+  function checkStroopAnswer(selectedColor) {
+    const index = activeProblems.findIndex(p => p.type === 'stroop' && p.answer === selectedColor);
+    if (index !== -1) {
+      activeProblems[index].element.remove();
+      activeProblems.splice(index, 1);
+      score += 10;
+      scoreEl.innerText = score;
+      checkInputMode();
+    }
+  }
+
+  function createProblem() {
+    const isStroop = Math.random() < 0.5;
+    const el = document.createElement('div');
+    el.className = 'problem';
+
+    let problemObj = { element: el, top: 0 };
+
+    if (isStroop) {
+      const textItem = colors[Math.floor(Math.random() * colors.length)];
+      let colorItem = colors[Math.floor(Math.random() * colors.length)];
+      
+      while (colorItem.name === textItem.name) {
+        colorItem = colors[Math.floor(Math.random() * colors.length)];
+      }
+
+      el.innerText = textItem.name;
+      el.style.color = colorItem.code;
+      el.classList.add('stroop-problem');
+
+      problemObj.type = 'stroop';
+      problemObj.answer = colorItem.name;
+    } else {
+      const operators = ['+', '-', '*'];
+      const op = operators[Math.floor(Math.random() * operators.length)];
+      let num1, num2, answer, text;
+
+      if (op === '+') {
+        num1 = Math.floor(Math.random() * 12) + 1;
+        num2 = Math.floor(Math.random() * 12) + 1;
+        answer = num1 + num2;
+        text = `${num1} + ${num2}`;
+      } else if (op === '-') {
+        num1 = Math.floor(Math.random() * 12) + 8;
+        num2 = Math.floor(Math.random() * num1) + 1;
+        answer = num1 - num2;
+        text = `${num1} - ${num2}`;
+      } else if (op === '*') {
+        num1 = Math.floor(Math.random() * 7) + 2;
+        num2 = Math.floor(Math.random() * 8) + 1;
+        answer = num1 * num2;
+        text = `${num1} × ${num2}`;
+      }
+
+      el.innerText = text;
+      el.classList.add('math-problem');
+
+      problemObj.type = 'math';
+      problemObj.answer = answer;
+    }
+
+    const boardWidth = gameBoard.clientWidth || 320;
+    el.style.left = Math.floor(Math.random() * (boardWidth - 110)) + 10 + 'px';
+    el.style.top = '0px';
+
+    gameBoard.appendChild(el);
+    activeProblems.push(problemObj);
+    checkInputMode();
+  }
+
+  function updateGame() {
+    const boardHeight = gameBoard.clientHeight;
+
+    for (let i = 0; i < activeProblems.length; i++) {
+      let p = activeProblems[i];
+      p.top += speed;
+      p.element.style.top = p.top + 'px';
+
+      if (p.top > boardHeight - 30) {
+        p.element.remove();
+        activeProblems.splice(i, 1);
+        i--;
+        
+        lives--;
+        updateLifeDisplay();
+        checkInputMode();
+
+        if (lives <= 0) {
+          endGame();
+        }
+      }
+    }
+  }
+
+  function endGame() {
+    clearInterval(createInterval);
+    clearInterval(updateInterval);
+    finalScoreEl.innerText = score;
+    gameoverScreen.style.display = 'flex';
+  }
+</script>
+
+</body>
+</html>
